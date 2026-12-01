@@ -7,6 +7,7 @@ const items = [
   { href: "/today", label: "Today", icon: "☀️" },
   { href: "/journal", label: "Journal", icon: "📓" },
   { href: "/explore", label: "Explore", icon: "🧭" },
+  { href: "/companion", label: "Companion", icon: "💬" },
   { href: "/learn", label: "Learn", icon: "📚" },
   { href: "/insights", label: "Insights", icon: "🌱" },
 ];
