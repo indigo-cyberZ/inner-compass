@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { modeMeta } from "@/lib/companion";
+import { loadCorrections } from "@/lib/speechStore";
 import { Chat, type ChatMessage } from "@/components/companion/Chat";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +32,11 @@ export default async function ConversationPage({
     .eq("conversation_id", id)
     .order("created_at", { ascending: true });
 
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const corrections = user ? await loadCorrections(supabase, user.id) : [];
+
   const mode = modeMeta(conversation.mode);
 
   return (
@@ -47,6 +53,7 @@ export default async function ConversationPage({
           modeLabel={`${mode.emoji} ${mode.label}`}
           modeBlurb={mode.blurb}
           initialMessages={(messages ?? []) as ChatMessage[]}
+          corrections={corrections}
         />
       </div>
     </div>
