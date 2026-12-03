@@ -37,6 +37,15 @@ export default async function CompanionPage() {
           A gentle space to think out loud. Your companion is an AI, not a
           therapist, and it doesn&apos;t read your journal.
         </p>
+        <Link
+          href="/companion/voice"
+          className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium text-ink shadow-sm transition hover:border-clay-soft"
+        >
+          🎤 How I speak
+          <span className="font-normal text-ink-soft">
+            — teach it your voice
+          </span>
+        </Link>
       </div>
 
       <section>

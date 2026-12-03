@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buildSystemPrompt } from "@/lib/companion";
 import { snippet } from "@/lib/journal";
+import { learnCorrections, speechNote } from "@/lib/speech";
+import { loadCorrections, recordCorrections } from "@/lib/speechStore";
 
 const MODEL = "claude-haiku-5-5";
 const MAX_MESSAGE_CHARS = 8000;
@@ -22,17 +24,13 @@ function fail(status: number, error: string) {
  * and touches only ic_ tables.
  */
 export async function POST(request: Request) {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return fail(503, "The companion isn't switched on yet.");
-  }
-
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return fail(401, "Not signed in.");
 
-  let body: { conversationId?: unknown; message?: unknown };
+  let body: { conversationId?: unknown; message?: unknown; heard?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -41,6 +39,9 @@ export async function POST(request: Request) {
   const conversationId =
     typeof body.conversationId === "string" ? body.conversationId : "";
   const message = typeof body.message === "string" ? body.message.trim() : "";
+  // What speech-to-text originally heard, if the message was spoken.
+  const heard =
+    typeof body.heard === "string" ? body.heard.slice(0, MAX_MESSAGE_CHARS) : "";
   if (!conversationId || !message) return fail(400, "Message is empty.");
   if (message.length > MAX_MESSAGE_CHARS) {
     return fail(400, "That message is a little long — try splitting it up.");
@@ -54,11 +55,23 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (!conversation) return fail(404, "Conversation not found.");
 
-  const { data: profile } = await supabase
-    .from("ic_profiles")
-    .select("faith_enabled")
-    .eq("id", user.id)
-    .maybeSingle();
+  // Learn from any words they fixed after speaking, even if sending fails.
+  if (heard) {
+    await recordCorrections(supabase, user.id, learnCorrections(heard, message));
+  }
+
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return fail(503, "The companion isn't switched on yet.");
+  }
+
+  const [{ data: profile }, corrections] = await Promise.all([
+    supabase
+      .from("ic_profiles")
+      .select("faith_enabled")
+      .eq("id", user.id)
+      .maybeSingle(),
+    loadCorrections(supabase, user.id),
+  ]);
 
   const { data: userRow, error: insertError } = await supabase
     .from("ic_messages")
@@ -100,10 +113,12 @@ export async function POST(request: Request) {
     const response = await client.messages.create({
       model: MODEL,
       max_tokens: 16000,
-      system: buildSystemPrompt(
-        conversation.mode,
-        Boolean(profile?.faith_enabled),
-      ),
+      system: [
+        buildSystemPrompt(conversation.mode, Boolean(profile?.faith_enabled)),
+        speechNote(corrections),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
       messages: history.map((m) => ({ role: m.role, content: m.content })),
       output_config: { effort: "low" },
     });
